@@ -270,10 +270,12 @@ var (
 	// ManagedResource was reporting an unhealthy condition
 	// (ResourcesApplied or ResourcesHealthy with Status != True).
 	//
-	// The cert keeps being served from the existing valid leaf; a future
-	// reconcile when MRs recover will pick up the rotation. There is no
-	// time-based timeout — the cert's NotAfter is the upper bound, since
-	// the gate has an escape hatch that lets past-expiry rotations
+	// The cert keeps being served from the existing valid leaf; the
+	// reconciler re-checks MR health every minute while deferred and
+	// starts the rotation once the MRs recover, so a sustained deferral
+	// increments about once a minute. There is no time-based timeout —
+	// the cert's NotAfter is the upper bound, since the gate has an
+	// escape hatch that lets past-expiry rotations
 	// proceed regardless of MR health (those increments are also counted
 	// here, paired with a louder warning log).
 	//

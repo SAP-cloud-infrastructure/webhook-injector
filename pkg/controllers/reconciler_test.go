@@ -1617,12 +1617,18 @@ func (f *fakeMRHealth) MRHealthSnapshot(_ context.Context) (bool, []types.Namesp
 // past-expiry path specifically.
 func mintExpiredCert(t *testing.T) (certPEM, keyPEM []byte) {
 	t.Helper()
+	return mintCertWindow(t, time.Now().Add(-2*time.Hour), time.Now().Add(-1*time.Hour))
+}
+
+// mintCertWindow is mintExpiredCert with an explicit validity window, for
+// tests that need a leaf part-way through its lifetime (e.g. inside the
+// rotation threshold but not yet expired).
+func mintCertWindow(t *testing.T, notBefore, notAfter time.Time) (certPEM, keyPEM []byte) {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatalf("rsa.GenerateKey: %v", err)
 	}
-	notBefore := time.Now().Add(-2 * time.Hour)
-	notAfter := time.Now().Add(-1 * time.Hour) // expired
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(42),
 		Subject:      pkix.Name{CommonName: "webhook-injector"},
@@ -2346,4 +2352,126 @@ func TestStagedCandidateResolves(t *testing.T) {
 			t.Errorf("a Secret with no tls.staged.key must NOT resolve (fall through to fresh stage)")
 		}
 	})
+}
+
+// unhealthyMRs is the MRHealth double the gate tests below share: one
+// labeled MR reporting an unhealthy condition.
+func unhealthyMRs() *fakeMRHealth {
+	return &fakeMRHealth{
+		healthy:   false,
+		unhealthy: []types.NamespacedName{{Namespace: "ns", Name: "mr-1"}},
+	}
+}
+
+// TestUnhealthyMRGate_RequeuesAtRecheckInterval is the regression test
+// for a hot loop: a deferred rotation is already due, so the steady-state
+// requeue (calculateNextRotation) would be 1s for as long as the MRs stay
+// unhealthy. While the gate defers, Reconcile must requeue after
+// unhealthyMRRecheckInterval instead.
+func TestUnhealthyMRGate_RequeuesAtRecheckInterval(t *testing.T) {
+	// 90h lifetime, 15h left: inside the 20% rotation threshold, not expired.
+	oldCert, oldKey := mintCertWindow(t, time.Now().Add(-75*time.Hour), time.Now().Add(15*time.Hour))
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-certs", Namespace: "default"},
+		Type:       corev1.SecretTypeTLS,
+		Data:       map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+	}
+	r := makeRotationReconciler(t, []client.Object{secret, webhookConfigMap()}, nil)
+	r.WebhookConfigName = "webhook-config"
+	r.CertRotationThreshold = 0.2
+	r.MRHealth = unhealthyMRs()
+	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
+
+	res, err := r.Reconcile(context.Background(), reconcile.Request{
+		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+	})
+	if err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	if res.RequeueAfter != unhealthyMRRecheckInterval {
+		t.Errorf("RequeueAfter: got %v, want %v while the gate defers", res.RequeueAfter, unhealthyMRRecheckInterval)
+	}
+	got := readSecret(t, r)
+	if string(got.Data[tlsKeyKey]) != string(oldKey) {
+		t.Errorf("tls.key changed: the rotation must stay deferred")
+	}
+	if after := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal); after != before+1 {
+		t.Errorf("CertificateRotationDeferredUnhealthyMRsTotal: got %v→%v, want +1", before, after)
+	}
+}
+
+// TestUnhealthyMRGate_DoesNotGateInitialBootstrap: without a cert Secret
+// there is no leaf that could keep serving, so the gate must let the
+// initial bootstrap through even while labeled MRs are unhealthy.
+func TestUnhealthyMRGate_DoesNotGateInitialBootstrap(t *testing.T) {
+	r := makeRotationReconciler(t, []client.Object{webhookConfigMap()}, nil)
+	r.WebhookConfigName = "webhook-config"
+	r.MRHealth = unhealthyMRs()
+	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
+
+	if _, err := r.Reconcile(context.Background(), reconcile.Request{
+		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+	}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	got := readSecret(t, r)
+	if len(got.Data[tlsCrtKey]) == 0 || len(got.Data[tlsKeyKey]) == 0 {
+		t.Fatalf("initial bootstrap must create the cert despite unhealthy MRs")
+	}
+	if after := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal); after != before {
+		t.Errorf("CertificateRotationDeferredUnhealthyMRsTotal must NOT advance on initial bootstrap, got %v→%v", before, after)
+	}
+}
+
+// TestUnhealthyMRGate_SkipsStagedPhase: once a rotation is staged, the
+// gate stays out of it. The served leaf (inside the rotation threshold)
+// keeps yielding reason=expired, but whether to re-stage is the re-stage
+// gate's call: with a healthy staged candidate it suppresses the stage
+// (StageSuppressedTotal +1), and the deferral counter must not move.
+// Before the gate moved out of checkCertificates it suppressed the reason
+// first, so a stale staged candidate could never be re-staged while MRs
+// were unhealthy.
+func TestUnhealthyMRGate_SkipsStagedPhase(t *testing.T) {
+	svc := certificates.ServiceReference{Name: "webhook-svc", Namespace: "default"}
+	servedCert, servedKey := mintCertWindow(t, time.Now().Add(-75*time.Hour), time.Now().Add(15*time.Hour))
+	candidateCert, candidateKey := mintCertFor(t, svc, 90*time.Hour)
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-certs",
+			Namespace: "default",
+			Annotations: map[string]string{
+				RotationPhaseAnnotation:     string(PhaseStaged),
+				RotationStartedAtAnnotation: time.Now().UTC().Add(-45 * time.Second).Format(time.RFC3339),
+			},
+		},
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{
+			tlsCrtKey:       append(append([]byte{}, servedCert...), candidateCert...),
+			tlsKeyKey:       servedKey,
+			tlsStagedKeyKey: candidateKey,
+		},
+	}
+	r := makeRotationReconciler(t, []client.Object{secret, webhookConfigMap()}, nil)
+	r.WebhookConfigName = "webhook-config"
+	r.CertRotationThreshold = 0.2
+	r.MRHealth = unhealthyMRs()
+	// Keep propagation pending so this pass doesn't also promote.
+	r.Gate.Publish(rotationgate.Key("default/mr"), []string{"things.example.com"})
+	deferredBefore := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
+	suppressedBefore := testutilCounterValue(t, metrics.StageSuppressedTotal.WithLabelValues(string(rotationReasonExpired)))
+
+	if _, err := r.Reconcile(context.Background(), reconcile.Request{
+		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+	}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	if delta := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal) - deferredBefore; delta != 0 {
+		t.Errorf("CertificateRotationDeferredUnhealthyMRsTotal must not move in phase=staged, got delta %v", delta)
+	}
+	if delta := testutilCounterValue(t, metrics.StageSuppressedTotal.WithLabelValues(string(rotationReasonExpired))) - suppressedBefore; delta != 1 {
+		t.Errorf("StageSuppressedTotal{expired}: the re-stage gate should have decided, got delta %v", delta)
+	}
+	if phase := readSecret(t, r).Annotations[RotationPhaseAnnotation]; phase != string(PhaseStaged) {
+		t.Errorf("phase must stay staged, got %q", phase)
+	}
 }

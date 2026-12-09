@@ -375,8 +375,10 @@ func (r *ManagedResourceReconciler) observeConditionHealth(mr *resourcesv1alpha1
 //     stable order, for log/metric inclusion. Empty when allHealthy is true.
 //
 // This is read-only and safe to call from a different reconciler's
-// Reconcile path. Uses the hosting client (label-scoped List) directly,
-// not the cache, so the answer reflects fresh apiserver state.
+// Reconcile path. Lists through HostingClient, which main.go wires to the
+// manager's cached client, so the answer can lag the apiserver by the
+// informer delay. That's fine for a gate the WebhookReconciler
+// re-evaluates on every pass.
 func (r *ManagedResourceReconciler) MRHealthSnapshot(ctx context.Context) (allHealthy bool, unhealthy []types.NamespacedName) {
 	// Fail-open: a nil receiver means the reconciler isn't registered
 	// (no --managed-resource-label). Rotation should proceed unchecked
