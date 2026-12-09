@@ -598,9 +598,10 @@ func (r *WebhookReconciler) checkCertificates(ctx context.Context, services []ce
 //   - initial: there is no leaf yet that could keep serving.
 //   - MRHealth nil (--managed-resource-label unset): nothing to wait on.
 //
-// Escape hatch: once the served leaf is past NotAfter the rotation proceeds
-// regardless, with a louder warning. The deferral counter ticks on that
-// path too, so the signal doesn't go dormant while rotating under duress.
+// Escape hatch: from unhealthyMRGateRelease on (9 days before NotAfter
+// with the defaults) the rotation proceeds regardless, with a louder
+// warning. The deferral counter ticks on that path too, so the signal
+// doesn't go dormant while rotating under duress.
 func (r *WebhookReconciler) unhealthyMRGate(ctx context.Context, secret *corev1.Secret, reason rotationReason) (rotationReason, bool) {
 	if reason == "" || reason == rotationReasonForced || reason == rotationReasonInitial || r.MRHealth == nil {
 		return reason, false
@@ -618,20 +619,36 @@ func (r *WebhookReconciler) unhealthyMRGate(ctx context.Context, secret *corev1.
 	}
 	logger := log.FromContext(ctx)
 	metrics.CertificateRotationDeferredUnhealthyMRsTotal.Inc()
-	if !time.Now().After(leaf.NotAfter) {
+	release := r.unhealthyMRGateRelease(leaf)
+	if time.Now().Before(release) {
 		logger.Info("WARNING: cert rotation deferred — labeled ManagedResources unhealthy",
 			"reason", string(reason),
 			"unhealthy", unhealthy,
 			"recheckAfter", unhealthyMRRecheckInterval,
+			"deferUntil", release,
 		)
 		return "", true
 	}
-	logger.Info("WARNING: rotating cert despite unhealthy ManagedResources because cert is past NotAfter",
+	logger.Info("WARNING: rotating cert despite unhealthy ManagedResources because the deferral limit is reached",
 		"reason", string(reason),
 		"unhealthy", unhealthy,
+		"deferUntil", release,
 		"notAfter", leaf.NotAfter,
 	)
 	return reason, false
+}
+
+// unhealthyMRGateRelease is when the unhealthy-MR gate stops deferring:
+// halfway between the moment the rotation fell due (remaining validity
+// below CertRotationThreshold) and NotAfter. Releasing at NotAfter itself
+// would serve an expired leaf for at least --rotation-gate-timeout, the
+// time a staged rotation waits for propagation before it promotes. With
+// the defaults (90-day certs, threshold 0.2) the rotation falls due 18 days
+// before NotAfter and the gate gives up 9 days before it. A threshold of 0
+// puts the release at NotAfter.
+func (r *WebhookReconciler) unhealthyMRGateRelease(leaf *x509.Certificate) time.Time {
+	lifetime := leaf.NotAfter.Sub(leaf.NotBefore)
+	return leaf.NotAfter.Add(-time.Duration(float64(lifetime) * r.CertRotationThreshold / 2))
 }
 
 // leafFromSecret returns the leaf certificate (the one whose public key

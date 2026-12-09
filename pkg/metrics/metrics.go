@@ -273,11 +273,11 @@ var (
 	// The cert keeps being served from the existing valid leaf; the
 	// reconciler re-checks MR health every minute while deferred and
 	// starts the rotation once the MRs recover, so a sustained deferral
-	// increments about once a minute. There is no time-based timeout —
-	// the cert's NotAfter is the upper bound, since the gate has an
-	// escape hatch that lets past-expiry rotations
-	// proceed regardless of MR health (those increments are also counted
-	// here, paired with a louder warning log).
+	// increments about once a minute. The deferral is bounded: halfway
+	// between the moment the rotation fell due and NotAfter (9 days
+	// before NotAfter with the defaults) the gate's escape hatch rotates
+	// regardless of MR health (those increments are also counted here,
+	// paired with a louder warning log).
 	//
 	// A sustained non-zero rate means a labeled MR has been unhealthy
 	// long enough that a cert rotation is now being held up by it. The

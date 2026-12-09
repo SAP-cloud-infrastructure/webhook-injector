@@ -2475,3 +2475,53 @@ func TestUnhealthyMRGate_SkipsStagedPhase(t *testing.T) {
 		t.Errorf("phase must stay staged, got %q", phase)
 	}
 }
+
+// TestUnhealthyMRGate_ReleasesBeforeNotAfter: the gate gives up halfway
+// between the moment the rotation fell due and NotAfter, so the rotation
+// still completes on a valid leaf. 90h lifetime with threshold 0.2: due
+// 18h before NotAfter, released 9h before it. With 5h left the rotation
+// must start despite unhealthy MRs, and the counter ticks once.
+func TestUnhealthyMRGate_ReleasesBeforeNotAfter(t *testing.T) {
+	oldCert, oldKey := mintCertWindow(t, time.Now().Add(-85*time.Hour), time.Now().Add(5*time.Hour))
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-certs", Namespace: "default"},
+		Type:       corev1.SecretTypeTLS,
+		Data:       map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+	}
+	r := makeRotationReconciler(t, []client.Object{secret, webhookConfigMap()}, nil)
+	r.WebhookConfigName = "webhook-config"
+	r.CertRotationThreshold = 0.2
+	r.MRHealth = unhealthyMRs()
+	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
+
+	if _, err := r.Reconcile(context.Background(), reconcile.Request{
+		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+	}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	got := readSecret(t, r)
+	if got.Annotations[RotationPhaseAnnotation] == "" {
+		t.Errorf("phase annotation absent: the rotation must start once the deferral limit is reached")
+	}
+	if after := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal); after != before+1 {
+		t.Errorf("CertificateRotationDeferredUnhealthyMRsTotal: got %v→%v, want +1 on the escape-hatch path", before, after)
+	}
+}
+
+// TestUnhealthyMRGateRelease pins the release time arithmetic.
+func TestUnhealthyMRGateRelease(t *testing.T) {
+	notBefore := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	leaf := &x509.Certificate{NotBefore: notBefore, NotAfter: notBefore.Add(90 * 24 * time.Hour)}
+	for _, tc := range []struct {
+		threshold float64
+		want      time.Time
+	}{
+		{0.2, leaf.NotAfter.Add(-9 * 24 * time.Hour)},
+		{0, leaf.NotAfter},
+	} {
+		r := &WebhookReconciler{CertRotationThreshold: tc.threshold}
+		if got := r.unhealthyMRGateRelease(leaf); !got.Equal(tc.want) {
+			t.Errorf("threshold %v: got %v, want %v", tc.threshold, got, tc.want)
+		}
+	}
+}
