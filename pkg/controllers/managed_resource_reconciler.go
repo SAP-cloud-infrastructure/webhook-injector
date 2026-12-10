@@ -362,6 +362,66 @@ func (r *ManagedResourceReconciler) observeConditionHealth(mr *resourcesv1alpha1
 	}
 }
 
+// UnhealthyManagedResources lists every labeled ManagedResource on the hosting
+// cluster and returns the namespaced names of those failing the condition
+// health criteria (any tracked condition present with Status != True).
+//
+// Returns an empty/nil slice when every labeled MR is healthy, when the
+// reconciler is not registered (nil receiver, e.g. --managed-resource-label
+// unset), or when the List call itself fails (fail-open so a transient
+// apiserver blip doesn't block cert rotation).
+//
+// This is read-only and safe to call from a different reconciler's
+// Reconcile path. Lists through HostingClient, which main.go wires to the
+// manager's cached client, so the answer can lag the apiserver by the
+// informer delay. That's fine for a gate the WebhookReconciler
+// re-evaluates on every pass.
+func (r *ManagedResourceReconciler) UnhealthyManagedResources(ctx context.Context) []types.NamespacedName {
+	// Fail-open: a nil receiver means the reconciler isn't registered
+	// (no --managed-resource-label). Rotation should proceed unchecked
+	// because there are no labeled MRs to gate on by definition.
+	if r == nil {
+		return nil
+	}
+
+	var list resourcesv1alpha1.ManagedResourceList
+	if err := r.HostingClient.List(ctx, &list, client.MatchingLabels{r.WebhookLabelKey: r.WebhookLabelValue}); err != nil {
+		// Fail-open: a transient apiserver blip during List must not
+		// block cert rotation. The caller can't do anything useful with
+		// this error; subsequent reconciles will re-check naturally.
+		log.FromContext(ctx).V(1).Info("UnhealthyManagedResources: List failed, failing open", "error", err.Error())
+		return nil
+	}
+
+	var unhealthy []types.NamespacedName
+	for i := range list.Items {
+		mr := &list.Items[i]
+		mrUnhealthy := false
+		for _, wantType := range trackedConditions {
+			cond := findCondition(mr.Status.Conditions, wantType)
+			if cond == nil {
+				// Missing = not yet evaluated by GRM. Matches
+				// observeConditionHealth's semantics — a freshly
+				// created MR must not be counted as unhealthy or
+				// rotation would be blocked indefinitely waiting for
+				// GRM to populate status.
+				continue
+			}
+			if cond.Status != "True" {
+				mrUnhealthy = true
+				break
+			}
+		}
+		if mrUnhealthy {
+			unhealthy = append(unhealthy, types.NamespacedName{
+				Namespace: mr.Namespace,
+				Name:      mr.Name,
+			})
+		}
+	}
+	return unhealthy
+}
+
 // findCondition returns a pointer to the condition with the given type, or
 // nil if not present. The Gardener Condition type is referenced via the
 // surrounding []gardencorev1beta1.Condition slice without an explicit

@@ -106,7 +106,20 @@ const (
 	defaultRotationOverlapWindow = 5 * time.Minute
 	defaultRotationGateTimeout   = 2 * time.Minute
 	stagedRequeueInterval        = 5 * time.Second // how often to poll target CRDs during staged phase
+	unhealthyMRRecheckInterval   = time.Minute     // how often to re-check MR health while the unhealthy-MR gate defers a rotation
 )
+
+// MRHealthChecker is implemented by ManagedResourceReconciler and lets
+// WebhookReconciler gate non-force rotations on labeled-MR health.
+//
+// Declared here (next to WebhookReconciler) rather than alongside the
+// implementation so WebhookReconciler can depend on this abstraction
+// without taking a direct field type on *ManagedResourceReconciler —
+// keeps the two reconcilers loosely coupled and keeps the tests of
+// WebhookReconciler easy to fake.
+type MRHealthChecker interface {
+	UnhealthyManagedResources(ctx context.Context) []types.NamespacedName
+}
 
 // WebhookReconciler reconciles a user-authored ConfigMap that carries
 // MutatingWebhookConfiguration / ValidatingWebhookConfiguration YAML and
@@ -181,6 +194,12 @@ type WebhookReconciler struct {
 	// /readyz rotation-stuck check. Nil disables tracking (e.g. in unit
 	// tests that don't wire a tracker).
 	CompletionTracker *CompletionTracker
+
+	// MRHealth, when non-nil, lets the reconciler defer non-force rotations
+	// while at least one labeled ManagedResource is unhealthy. Wired by
+	// main.go when --managed-resource-label is set. Nil = no gate, all
+	// rotations proceed immediately.
+	MRHealth MRHealthChecker
 }
 
 // rotationOverlapWindow returns the configured overlap window or the
@@ -277,6 +296,15 @@ func (r *WebhookReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// below uses both `reason` (why we're here) and `phase` (where the
 	// state machine is) to pick an action.
 	phase, _ := rotationPhase(secret)
+
+	// Unhealthy-MR gate: don't START a time/SAN-driven rotation while a
+	// labeled ManagedResource is unhealthy (see unhealthyMRGate). Skipped in
+	// phase=staged: a rotation that has already begun is driven by the phase
+	// machine, and whether to re-stage it is the re-stage gate's call below.
+	mrDeferred := false
+	if phase != PhaseStaged {
+		reason, mrDeferred = r.unhealthyMRGate(ctx, secret, reason)
+	}
 
 	// Force-rotation gate: if a prior rotation cycle has not yet reached
 	// steady-state active, refuse to start a new one. The dangerous shape
@@ -390,6 +418,15 @@ func (r *WebhookReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	logger.Info("Reconciliation complete")
 	if r.CompletionTracker != nil {
 		r.CompletionTracker.RecordCompletion()
+	}
+
+	// A deferred rotation is already due, so calculateNextRotation would
+	// requeue after 1s and spin for as long as the MRs stay unhealthy.
+	// Nothing else wakes this reconciler when MR health changes (it watches
+	// only the ConfigMap and the cert Secret), so re-check at a fixed
+	// interval instead.
+	if mrDeferred {
+		return ctrl.Result{RequeueAfter: unhealthyMRRecheckInterval}, nil
 	}
 
 	// Calculate next rotation time from certificate expiry
@@ -544,6 +581,74 @@ func (r *WebhookReconciler) checkCertificates(ctx context.Context, services []ce
 	}
 
 	return secret, reason, nil
+}
+
+// unhealthyMRGate defers the START of a time/SAN-driven rotation (expired,
+// san_mismatch) while at least one labeled ManagedResource reports
+// ResourcesApplied or ResourcesHealthy with Status != True. Rotating then
+// would update the MWC/VWC caBundle directly but leave the CRD
+// conversion-webhook caBundle, which only GRM carries into the target
+// cluster, stale until GRM recovers; conversion calls fail TLS verification
+// in that gap. While deferred, the existing valid leaf keeps being served
+// and Reconcile re-checks every unhealthyMRRecheckInterval.
+//
+// Returns the reason to act on ("" when deferred) and whether the rotation
+// was deferred. Not gated:
+//   - force: the operator asked for it; isRotationInFlight is its only guard.
+//   - initial: there is no leaf yet that could keep serving.
+//   - MRHealth nil (--managed-resource-label unset): nothing to wait on.
+//
+// Escape hatch: from unhealthyMRGateRelease on (9 days before NotAfter
+// with the defaults) the rotation proceeds regardless, with a louder
+// warning. The deferral counter ticks on that path too, so the signal
+// doesn't go dormant while rotating under duress.
+func (r *WebhookReconciler) unhealthyMRGate(ctx context.Context, secret *corev1.Secret, reason rotationReason) (rotationReason, bool) {
+	if reason == "" || reason == rotationReasonForced || reason == rotationReasonInitial || r.MRHealth == nil {
+		return reason, false
+	}
+	unhealthy := r.MRHealth.UnhealthyManagedResources(ctx)
+	if len(unhealthy) == 0 {
+		return reason, false
+	}
+	// needsCertificateRotation parsed this same leaf to produce reason, so
+	// this can't fail today. If it ever does, fail open (rotate), like
+	// UnhealthyManagedResources does on a List error.
+	leaf, err := leafFromSecret(secret)
+	if err != nil {
+		return reason, false
+	}
+	logger := log.FromContext(ctx)
+	metrics.CertificateRotationDeferredUnhealthyMRsTotal.Inc()
+	release := r.unhealthyMRGateRelease(leaf)
+	if time.Now().Before(release) {
+		logger.Info("WARNING: cert rotation deferred — labeled ManagedResources unhealthy",
+			"reason", string(reason),
+			"unhealthy", unhealthy,
+			"recheckAfter", unhealthyMRRecheckInterval,
+			"deferUntil", release,
+		)
+		return "", true
+	}
+	logger.Info("WARNING: rotating cert despite unhealthy ManagedResources because the deferral limit is reached",
+		"reason", string(reason),
+		"unhealthy", unhealthy,
+		"deferUntil", release,
+		"notAfter", leaf.NotAfter,
+	)
+	return reason, false
+}
+
+// unhealthyMRGateRelease is when the unhealthy-MR gate stops deferring:
+// halfway between the moment the rotation fell due (remaining validity
+// below CertRotationThreshold) and NotAfter. Releasing at NotAfter itself
+// would serve an expired leaf for at least --rotation-gate-timeout, the
+// time a staged rotation waits for propagation before it promotes. With
+// the defaults (90-day certs, threshold 0.2) the rotation falls due 18 days
+// before NotAfter and the gate gives up 9 days before it. A threshold of 0
+// puts the release at NotAfter.
+func (r *WebhookReconciler) unhealthyMRGateRelease(leaf *x509.Certificate) time.Time {
+	lifetime := leaf.NotAfter.Sub(leaf.NotBefore)
+	return leaf.NotAfter.Add(-time.Duration(float64(lifetime) * r.CertRotationThreshold / 2))
 }
 
 // leafFromSecret returns the leaf certificate (the one whose public key
