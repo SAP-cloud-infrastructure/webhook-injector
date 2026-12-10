@@ -34,14 +34,14 @@ for cmd in kind kubectl skaffold docker; do
 done
 
 echo "==> Creating hosting cluster..."
-if kind get clusters | grep -q "^hosting$"; then
+if kind get clusters | grep "^hosting$" >/dev/null; then
     echo "Hosting cluster already exists, skipping creation"
 else
     kind create cluster --config kind-hosting.yaml
 fi
 
 echo "==> Creating target cluster..."
-if kind get clusters | grep -q "^target$"; then
+if kind get clusters | grep "^target$" >/dev/null; then
     echo "Target cluster already exists, skipping creation"
 else
     kind create cluster --config kind-target.yaml

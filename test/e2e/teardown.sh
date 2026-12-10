@@ -13,12 +13,12 @@ export KUBECONFIG
 
 echo "==> Deleting kind clusters..."
 
-if kind get clusters | grep -q "^hosting$"; then
+if kind get clusters | grep "^hosting$" >/dev/null; then
     echo "Deleting hosting cluster..."
     kind delete cluster --name hosting
 fi
 
-if kind get clusters | grep -q "^target$"; then
+if kind get clusters | grep "^target$" >/dev/null; then
     echo "Deleting target cluster..."
     kind delete cluster --name target
 fi
