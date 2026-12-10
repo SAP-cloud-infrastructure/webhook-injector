@@ -9,10 +9,12 @@ SPDX-PackageComment = "The code in this project may include calls to APIs (\"API
 [[annotations]]
 path = [
   ".github/CODEOWNERS",
-  ".github/renovate.json",
+  ".github/renovate.json5",
   ".gitignore",
+  ".hyperspace/pull_request_bot.json",
   ".license-scan-overrides.jsonl",
   ".license-scan-rules.json",
+  "build/**/*",
 ]
 SPDX-FileCopyrightText = "SAP SE or an SAP affiliate company"
 SPDX-License-Identifier = "Apache-2.0"
