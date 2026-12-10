@@ -13,7 +13,6 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/cluster"
@@ -230,7 +229,7 @@ func (r *TargetWebhookReconciler) SetupWithManager(mgr ctrl.Manager, targetClust
 		return obj != nil && obj.GetLabels()[r.LabelKey] == r.LabelValue
 	})
 	nameMapper := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []ctrl.Request {
-		return []ctrl.Request{{NamespacedName: types.NamespacedName{Name: obj.GetName()}}}
+		return []ctrl.Request{{Name: obj.GetName()}}
 	})
 	tc := targetCluster.GetCache()
 

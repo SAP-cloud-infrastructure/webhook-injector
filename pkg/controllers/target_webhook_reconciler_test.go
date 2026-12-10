@@ -16,7 +16,6 @@ import (
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -39,15 +38,15 @@ const (
 
 func tcCertSecret() *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: certSecretName, Namespace: mrNamespace},
-		Type:       corev1.SecretTypeTLS,
-		Data:       map[string][]byte{tlsCrtKey: []byte(tcCA)},
+		Name: certSecretName, Namespace: mrNamespace,
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{tlsCrtKey: []byte(tcCA)},
 	}
 }
 
 func tcWebhookCRD(caBundle string) *apiextensionsv1.CustomResourceDefinition {
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: tcCRDName, Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: tcCRDName, Labels: map[string]string{targetLabelKey: targetLabelValue},
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Conversion: &apiextensionsv1.CustomResourceConversion{
 				Strategy: apiextensionsv1.WebhookConverter,
@@ -87,7 +86,7 @@ func TestTargetReconcileCRDStampsCABundle(t *testing.T) {
 	r := newTargetReconciler(c, gate)
 
 	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{Name: tcCRDName},
+		Name: tcCRDName,
 	}); err != nil {
 		t.Fatalf("ReconcileCRD: %v", err)
 	}
@@ -105,8 +104,8 @@ func TestTargetReconcileCRDStampsCABundle(t *testing.T) {
 
 func tcMWC(ca string) *admissionv1.MutatingWebhookConfiguration {
 	m := &admissionv1.MutatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "tc-mwc", Labels: map[string]string{targetLabelKey: targetLabelValue}},
-		Webhooks:   []admissionv1.MutatingWebhook{{Name: "a.example.com"}, {Name: "b.example.com"}},
+		Name: "tc-mwc", Labels: map[string]string{targetLabelKey: targetLabelValue},
+		Webhooks: []admissionv1.MutatingWebhook{{Name: "a.example.com"}, {Name: "b.example.com"}},
 	}
 	if ca != "" {
 		for i := range m.Webhooks {
@@ -121,7 +120,7 @@ func TestTargetReconcileMWCStampsAllWebhooks(t *testing.T) {
 	mwc := tcMWC("")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(mwc, tcCertSecret()).Build()
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileMWC(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "tc-mwc"}}); err != nil {
+	if _, err := r.ReconcileMWC(context.Background(), ctrl.Request{Name: "tc-mwc"}); err != nil {
 		t.Fatalf("ReconcileMWC: %v", err)
 	}
 	got := &admissionv1.MutatingWebhookConfiguration{}
@@ -140,7 +139,7 @@ func TestTargetReconcileMWCConvergedNoPatch(t *testing.T) {
 	base := fake.NewClientBuilder().WithScheme(s).WithObjects(tcMWC(tcCA), tcCertSecret()).Build()
 	c := &countingTargetClient{Client: base}
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileMWC(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "tc-mwc"}}); err != nil {
+	if _, err := r.ReconcileMWC(context.Background(), ctrl.Request{Name: "tc-mwc"}); err != nil {
 		t.Fatalf("ReconcileMWC: %v", err)
 	}
 	if c.patches != 0 {
@@ -153,7 +152,7 @@ func TestTargetReconcileCRDConvergedNoPatch(t *testing.T) {
 	base := fake.NewClientBuilder().WithScheme(s).WithObjects(tcWebhookCRD(tcCA), tcCertSecret()).Build()
 	c := &countingTargetClient{Client: base}
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: tcCRDName}}); err != nil {
+	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{Name: tcCRDName}); err != nil {
 		t.Fatalf("ReconcileCRD: %v", err)
 	}
 	if c.patches != 0 {
@@ -164,14 +163,14 @@ func TestTargetReconcileCRDConvergedNoPatch(t *testing.T) {
 func TestTargetReconcileCRDSkipsNonWebhook(t *testing.T) {
 	s := testScheme(t)
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: tcCRDName, Labels: map[string]string{targetLabelKey: targetLabelValue}},
-		Spec:       apiextensionsv1.CustomResourceDefinitionSpec{Conversion: &apiextensionsv1.CustomResourceConversion{Strategy: apiextensionsv1.NoneConverter}},
+		Name: tcCRDName, Labels: map[string]string{targetLabelKey: targetLabelValue},
+		Spec: apiextensionsv1.CustomResourceDefinitionSpec{Conversion: &apiextensionsv1.CustomResourceConversion{Strategy: apiextensionsv1.NoneConverter}},
 	}
 	base := fake.NewClientBuilder().WithScheme(s).WithObjects(crd, tcCertSecret()).Build()
 	c := &countingTargetClient{Client: base}
 	gate := rotationgate.New()
 	r := newTargetReconciler(c, gate)
-	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: tcCRDName}}); err != nil {
+	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{Name: tcCRDName}); err != nil {
 		t.Fatalf("ReconcileCRD: %v", err)
 	}
 	if c.patches != 0 {
@@ -188,7 +187,7 @@ func TestTargetReconcileCRDNotFoundForgetsGate(t *testing.T) {
 	gate := rotationgate.New()
 	gate.Publish(rotationgate.Key(tcCRDName), []string{tcCRDName})
 	r := newTargetReconciler(base, gate)
-	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: tcCRDName}}); err != nil {
+	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{Name: tcCRDName}); err != nil {
 		t.Fatalf("ReconcileCRD: %v", err)
 	}
 	if snap := gate.Snapshot(); len(snap) != 0 {
@@ -205,7 +204,7 @@ func TestTargetReconcileCRDLabelRemovedForgetsGate(t *testing.T) {
 	gate := rotationgate.New()
 	gate.Publish(rotationgate.Key(tcCRDName), []string{tcCRDName})
 	r := newTargetReconciler(c, gate)
-	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: tcCRDName}}); err != nil {
+	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{Name: tcCRDName}); err != nil {
 		t.Fatalf("ReconcileCRD: %v", err)
 	}
 	if c.patches != 0 {
@@ -237,7 +236,7 @@ func TestTargetReconcileMWCPatchDoesNotClobberList(t *testing.T) {
 		},
 	})
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileMWC(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "tc-mwc"}}); err != nil {
+	if _, err := r.ReconcileMWC(context.Background(), ctrl.Request{Name: "tc-mwc"}); err != nil {
 		t.Fatalf("ReconcileMWC: %v", err)
 	}
 	if captured == "" {
@@ -260,8 +259,8 @@ func TestTargetReconcileMWCPatchDoesNotClobberList(t *testing.T) {
 func TestTargetReconcileCRDStrategyChangeForgetsGate(t *testing.T) {
 	s := testScheme(t)
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: tcCRDName, Labels: map[string]string{targetLabelKey: targetLabelValue}},
-		Spec:       apiextensionsv1.CustomResourceDefinitionSpec{Conversion: &apiextensionsv1.CustomResourceConversion{Strategy: apiextensionsv1.NoneConverter}},
+		Name: tcCRDName, Labels: map[string]string{targetLabelKey: targetLabelValue},
+		Spec: apiextensionsv1.CustomResourceDefinitionSpec{Conversion: &apiextensionsv1.CustomResourceConversion{Strategy: apiextensionsv1.NoneConverter}},
 	}
 	base := fake.NewClientBuilder().WithScheme(s).WithObjects(crd, tcCertSecret()).Build()
 	c := &countingTargetClient{Client: base}
@@ -269,7 +268,7 @@ func TestTargetReconcileCRDStrategyChangeForgetsGate(t *testing.T) {
 	// Simulate a prior pass that published this CRD while it was Webhook-conversion.
 	gate.Publish(rotationgate.Key(tcCRDName), []string{tcCRDName})
 	r := newTargetReconciler(c, gate)
-	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: tcCRDName}}); err != nil {
+	if _, err := r.ReconcileCRD(context.Background(), ctrl.Request{Name: tcCRDName}); err != nil {
 		t.Fatalf("ReconcileCRD: %v", err)
 	}
 	if c.patches != 0 {
@@ -284,8 +283,8 @@ func TestTargetReconcileCRDStrategyChangeForgetsGate(t *testing.T) {
 
 func tcVWC(ca string) *admissionv1.ValidatingWebhookConfiguration {
 	v := &admissionv1.ValidatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "tc-vwc", Labels: map[string]string{targetLabelKey: targetLabelValue}},
-		Webhooks:   []admissionv1.ValidatingWebhook{{Name: "a.example.com"}, {Name: "b.example.com"}},
+		Name: "tc-vwc", Labels: map[string]string{targetLabelKey: targetLabelValue},
+		Webhooks: []admissionv1.ValidatingWebhook{{Name: "a.example.com"}, {Name: "b.example.com"}},
 	}
 	if ca != "" {
 		for i := range v.Webhooks {
@@ -300,7 +299,7 @@ func TestTargetReconcileVWCStampsAllWebhooks(t *testing.T) {
 	vwc := tcVWC("")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(vwc, tcCertSecret()).Build()
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileVWC(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "tc-vwc"}}); err != nil {
+	if _, err := r.ReconcileVWC(context.Background(), ctrl.Request{Name: "tc-vwc"}); err != nil {
 		t.Fatalf("ReconcileVWC: %v", err)
 	}
 	got := &admissionv1.ValidatingWebhookConfiguration{}
@@ -322,7 +321,7 @@ func TestTargetReconcileVWCConvergedNoPatch(t *testing.T) {
 	base := fake.NewClientBuilder().WithScheme(s).WithObjects(tcVWC(tcCA), tcCertSecret()).Build()
 	c := &countingTargetClient{Client: base}
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileVWC(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "tc-vwc"}}); err != nil {
+	if _, err := r.ReconcileVWC(context.Background(), ctrl.Request{Name: "tc-vwc"}); err != nil {
 		t.Fatalf("ReconcileVWC: %v", err)
 	}
 	if c.patches != 0 {
@@ -351,7 +350,7 @@ func TestTargetReconcileVWCPatchDoesNotClobberList(t *testing.T) {
 		},
 	})
 	r := newTargetReconciler(c, rotationgate.New())
-	if _, err := r.ReconcileVWC(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "tc-vwc"}}); err != nil {
+	if _, err := r.ReconcileVWC(context.Background(), ctrl.Request{Name: "tc-vwc"}); err != nil {
 		t.Fatalf("ReconcileVWC: %v", err)
 	}
 	if captured == "" {
@@ -404,14 +403,14 @@ func drainOne(t *testing.T, ch <-chan event.GenericEvent, timeout time.Duration)
 func TestTargetResyncTriggerRoutesPerKind(t *testing.T) {
 	s := testScheme(t)
 	crdLabeled := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: "crd-l", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "crd-l", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
-	crdUnlabeled := &apiextensionsv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "crd-u"}}
+	crdUnlabeled := &apiextensionsv1.CustomResourceDefinition{Name: "crd-u"}
 	mwcLabeled := &admissionv1.MutatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "mwc-l", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "mwc-l", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	vwcLabeled := &admissionv1.ValidatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "vwc-l", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "vwc-l", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(crdLabeled, crdUnlabeled, mwcLabeled, vwcLabeled).Build()
 	tr, crdCh, mwcCh, vwcCh := tcTrigger(c, nil, 8)
@@ -447,10 +446,10 @@ func TestTargetResyncTriggerRoutesPerKind(t *testing.T) {
 func TestTargetResyncTriggerCRDListErrorDoesNotStarveMWCVWC(t *testing.T) {
 	s := testScheme(t)
 	mwc := &admissionv1.MutatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "mwc-x", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "mwc-x", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	vwc := &admissionv1.ValidatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "vwc-x", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "vwc-x", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	base := fake.NewClientBuilder().WithScheme(s).WithObjects(mwc, vwc).Build()
 	c := interceptor.NewClient(base, interceptor.Funcs{
@@ -494,13 +493,13 @@ func TestTargetResyncTriggerCRDListErrorDoesNotStarveMWCVWC(t *testing.T) {
 func TestTargetResyncTriggerCRDSendBlockedDoesNotStarveMWCVWC(t *testing.T) {
 	s := testScheme(t)
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: "crd-blocked", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "crd-blocked", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	mwc := &admissionv1.MutatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "mwc-live", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "mwc-live", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	vwc := &admissionv1.ValidatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "vwc-live", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "vwc-live", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(crd, mwc, vwc).Build()
 
@@ -509,7 +508,7 @@ func TestTargetResyncTriggerCRDSendBlockedDoesNotStarveMWCVWC(t *testing.T) {
 	crdCh := make(chan event.GenericEvent, 1)
 	mwcCh := make(chan event.GenericEvent, 4)
 	vwcCh := make(chan event.GenericEvent, 4)
-	crdCh <- event.GenericEvent{Object: &apiextensionsv1.CustomResourceDefinition{ObjectMeta: metav1.ObjectMeta{Name: "prefill"}}}
+	crdCh <- event.GenericEvent{Object: &apiextensionsv1.CustomResourceDefinition{Name: "prefill"}}
 
 	tr := &targetResyncTrigger{
 		targetClient: c,
@@ -569,7 +568,7 @@ func readCounter(t *testing.T, kind, outcome string) float64 {
 func TestTargetResyncTriggerStartupPassAndRotation(t *testing.T) {
 	s := testScheme(t)
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: "crd-startup", Labels: map[string]string{targetLabelKey: targetLabelValue}},
+		Name: "crd-startup", Labels: map[string]string{targetLabelKey: targetLabelValue},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(crd).Build()
 	rot := make(chan struct{}, 1)

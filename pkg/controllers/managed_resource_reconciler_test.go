@@ -92,11 +92,9 @@ func crdDocServiceForm(t *testing.T) []byte {
 	)
 	p := path
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "apiextensions.k8s.io/v1",
-			Kind:       crdKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{Name: name},
+		APIVersion: "apiextensions.k8s.io/v1",
+		Kind:       crdKind,
+		Name:       name,
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group: "example.com",
 			Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -138,11 +136,9 @@ func crdDocServiceForm(t *testing.T) []byte {
 func crdDocStrategyNone(t *testing.T, name string) []byte {
 	t.Helper()
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "apiextensions.k8s.io/v1",
-			Kind:       crdKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{Name: name},
+		APIVersion: "apiextensions.k8s.io/v1",
+		Kind:       crdKind,
+		Name:       name,
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group: "example.com",
 			Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -177,11 +173,9 @@ func crdDocStamped(t *testing.T, name, url string, caBundle []byte) []byte {
 	t.Helper()
 	u := url
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "apiextensions.k8s.io/v1",
-			Kind:       crdKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{Name: name},
+		APIVersion: "apiextensions.k8s.io/v1",
+		Kind:       crdKind,
+		Name:       name,
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group: "example.com",
 			Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -216,11 +210,9 @@ func crdDocStamped(t *testing.T, name, url string, caBundle []byte) []byte {
 // the reconciler's CertSecretName.
 func makeCertSecret() *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      certSecretName,
-			Namespace: mrNamespace,
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      certSecretName,
+		Namespace: mrNamespace,
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			tlsCrtKey: []byte(testCABundle),
 			"tls.key": []byte("test-key"),
@@ -235,11 +227,9 @@ func makeCertSecret() *corev1.Secret {
 func makeMR(labels map[string]string) *resourcesv1alpha1.ManagedResource {
 	t := true
 	return &resourcesv1alpha1.ManagedResource{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      mrName,
-			Namespace: mrNamespace,
-			Labels:    labels,
-		},
+		Name:      mrName,
+		Namespace: mrNamespace,
+		Labels:    labels,
 		Spec: resourcesv1alpha1.ManagedResourceSpec{
 			SecretRefs:  []corev1.LocalObjectReference{{Name: secretName}},
 			KeepObjects: &t,
@@ -252,11 +242,9 @@ func makeMR(labels map[string]string) *resourcesv1alpha1.ManagedResource {
 // caller decides whether they are brotli-compressed.
 func makeResourceSecret(data map[string][]byte) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      secretName,
-			Namespace: mrNamespace,
-		},
-		Data: data,
+		Name:      secretName,
+		Namespace: mrNamespace,
+		Data:      data,
 	}
 }
 
@@ -281,7 +269,7 @@ func reconcileOnceWith(t *testing.T, cc *countingClient, forceReconcile bool) {
 		ForceReconcile:    forceReconcile,
 	}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{Name: mrName, Namespace: mrNamespace},
+		Name: mrName, Namespace: mrNamespace,
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -627,7 +615,7 @@ func TestManagedResourceReconciler(t *testing.T) {
 			ForceReconcile:    true,
 		}
 		res, err := r.Reconcile(context.Background(), ctrl.Request{
-			NamespacedName: types.NamespacedName{Name: mrName, Namespace: mrNamespace},
+			Name: mrName, Namespace: mrNamespace,
 		})
 		if err != nil {
 			t.Fatalf("Reconcile returned error for dangling secretRef: %v", err)
@@ -654,8 +642,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 
@@ -701,8 +689,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		mr.Annotations = map[string]string{gardenerOperationAnnotation: gardenerOperationReconcile}
@@ -736,8 +724,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		mr.Spec.KeepObjects = nil // explicit opt-out of the makeMR default
@@ -772,8 +760,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		f := false
@@ -806,8 +794,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		mr.Spec.KeepObjects = nil
@@ -837,8 +825,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		// makeMR already sets KeepObjects=true; assertion just for clarity.
@@ -873,8 +861,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		mr.Status.Conditions = []gardencorev1beta1.Condition{
@@ -916,8 +904,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		mr.Status.Conditions = []gardencorev1beta1.Condition{
@@ -965,8 +953,8 @@ func TestManagedResourceReconciler(t *testing.T) {
 			t.Fatalf("encode: %v", err)
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-			Data:       map[string][]byte{"objects.yaml": raw},
+			Name: secretName, Namespace: mrNamespace,
+			Data: map[string][]byte{"objects.yaml": raw},
 		}
 		mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 		// mr.Status.Conditions intentionally nil
@@ -1012,8 +1000,8 @@ func TestManagedResourceReconcilerMetrics(t *testing.T) {
 		t.Fatalf("encode: %v", err)
 	}
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: mrNamespace},
-		Data:       map[string][]byte{"objects.yaml": raw},
+		Name: secretName, Namespace: mrNamespace,
+		Data: map[string][]byte{"objects.yaml": raw},
 	}
 	mr := makeMR(map[string]string{webhookLabelKey: webhookLabelValue})
 
@@ -1136,7 +1124,7 @@ func TestRotationRaceCertSecretReaderWins(t *testing.T) {
 		ForceReconcile:    true,
 	}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{Name: mrName, Namespace: mrNamespace},
+		Name: mrName, Namespace: mrNamespace,
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}

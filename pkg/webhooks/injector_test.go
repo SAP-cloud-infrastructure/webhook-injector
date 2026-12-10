@@ -7,14 +7,13 @@ import (
 	"testing"
 
 	admissionv1 "k8s.io/api/admissionregistration/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestInjectCABundle(t *testing.T) {
 	caCert := []byte("test-ca-certificate")
 
 	mutating := &admissionv1.MutatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-mutating"},
+		Name: "test-mutating",
 		Webhooks: []admissionv1.MutatingWebhook{
 			{
 				Name: "webhook1",
@@ -32,7 +31,7 @@ func TestInjectCABundle(t *testing.T) {
 	}
 
 	validating := &admissionv1.ValidatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-validating"},
+		Name: "test-validating",
 		Webhooks: []admissionv1.ValidatingWebhook{
 			{
 				Name: "webhook1",
