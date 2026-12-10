@@ -990,15 +990,29 @@ func scaleDeployment(t *testing.T, ctx context.Context, client *kubernetes.Clien
 }
 
 // waitForDeploymentScale polls until the Deployment reports the desired number
-// of ready replicas (matching observedGeneration). Used to ensure the deployed
-// reconciler is quiesced before driving the phase machine in-process.
+// of ready replicas (matching observedGeneration). When scaling to 0, it also
+// waits until all Pods matching the Deployment's selector are gone (not merely
+// Terminating): Deployment.Status.Replicas drops to 0 as soon as Pods get a
+// DeletionTimestamp, while the native sidecar webhook-injector container keeps
+// running until the main container exits and can still race the in-process
+// reconciler on the cert Secret and webhook configurations.
 func waitForDeploymentScale(t *testing.T, client *kubernetes.Clientset, name string, want int32, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		dep, err := client.AppsV1().Deployments("default").Get(context.Background(), name, metav1.GetOptions{})
 		if err == nil && dep.Status.ObservedGeneration >= dep.Generation && dep.Status.Replicas == want && dep.Status.ReadyReplicas == want {
-			return
+			if want > 0 {
+				return
+			}
+			selector, selErr := metav1.LabelSelectorAsSelector(dep.Spec.Selector)
+			if selErr != nil {
+				t.Fatalf("Parse selector for deployment %s: %v", name, selErr)
+			}
+			pods, podErr := client.CoreV1().Pods("default").List(context.Background(), metav1.ListOptions{LabelSelector: selector.String()})
+			if podErr == nil && len(pods.Items) == 0 {
+				return
+			}
 		}
 		time.Sleep(time.Second)
 	}
