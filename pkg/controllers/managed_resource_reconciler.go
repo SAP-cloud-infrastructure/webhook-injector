@@ -362,29 +362,26 @@ func (r *ManagedResourceReconciler) observeConditionHealth(mr *resourcesv1alpha1
 	}
 }
 
-// MRHealthSnapshot lists every labeled ManagedResource on the hosting
-// cluster and reports whether all of them currently meet the condition
-// health criteria (every tracked condition either missing or Status=True).
+// UnhealthyManagedResources lists every labeled ManagedResource on the hosting
+// cluster and returns the namespaced names of those failing the condition
+// health criteria (any tracked condition present with Status != True).
 //
-// Returns:
-//   - allHealthy: true if every labeled MR passes the check, OR if the
-//     reconciler is not registered (e.g. --managed-resource-label unset),
-//     OR if the List call itself fails (fail-open so a transient apiserver
-//     blip doesn't block cert rotation).
-//   - unhealthy: namespaced names of every MR that failed the check, in
-//     stable order, for log/metric inclusion. Empty when allHealthy is true.
+// Returns an empty/nil slice when every labeled MR is healthy, when the
+// reconciler is not registered (nil receiver, e.g. --managed-resource-label
+// unset), or when the List call itself fails (fail-open so a transient
+// apiserver blip doesn't block cert rotation).
 //
 // This is read-only and safe to call from a different reconciler's
 // Reconcile path. Lists through HostingClient, which main.go wires to the
 // manager's cached client, so the answer can lag the apiserver by the
 // informer delay. That's fine for a gate the WebhookReconciler
 // re-evaluates on every pass.
-func (r *ManagedResourceReconciler) MRHealthSnapshot(ctx context.Context) (allHealthy bool, unhealthy []types.NamespacedName) {
+func (r *ManagedResourceReconciler) UnhealthyManagedResources(ctx context.Context) []types.NamespacedName {
 	// Fail-open: a nil receiver means the reconciler isn't registered
 	// (no --managed-resource-label). Rotation should proceed unchecked
 	// because there are no labeled MRs to gate on by definition.
 	if r == nil {
-		return true, nil
+		return nil
 	}
 
 	var list resourcesv1alpha1.ManagedResourceList
@@ -392,10 +389,11 @@ func (r *ManagedResourceReconciler) MRHealthSnapshot(ctx context.Context) (allHe
 		// Fail-open: a transient apiserver blip during List must not
 		// block cert rotation. The caller can't do anything useful with
 		// this error; subsequent reconciles will re-check naturally.
-		log.FromContext(ctx).V(1).Info("MRHealthSnapshot: List failed, failing open", "error", err.Error())
-		return true, nil
+		log.FromContext(ctx).V(1).Info("UnhealthyManagedResources: List failed, failing open", "error", err.Error())
+		return nil
 	}
 
+	var unhealthy []types.NamespacedName
 	for i := range list.Items {
 		mr := &list.Items[i]
 		mrUnhealthy := false
@@ -421,7 +419,7 @@ func (r *ManagedResourceReconciler) MRHealthSnapshot(ctx context.Context) (allHe
 			})
 		}
 	}
-	return len(unhealthy) == 0, unhealthy
+	return unhealthy
 }
 
 // findCondition returns a pointer to the condition with the given type, or

@@ -118,7 +118,7 @@ const (
 // keeps the two reconcilers loosely coupled and keeps the tests of
 // WebhookReconciler easy to fake.
 type MRHealthChecker interface {
-	MRHealthSnapshot(ctx context.Context) (allHealthy bool, unhealthy []types.NamespacedName)
+	UnhealthyManagedResources(ctx context.Context) []types.NamespacedName
 }
 
 // WebhookReconciler reconciles a user-authored ConfigMap that carries
@@ -606,13 +606,13 @@ func (r *WebhookReconciler) unhealthyMRGate(ctx context.Context, secret *corev1.
 	if reason == "" || reason == rotationReasonForced || reason == rotationReasonInitial || r.MRHealth == nil {
 		return reason, false
 	}
-	allHealthy, unhealthy := r.MRHealth.MRHealthSnapshot(ctx)
-	if allHealthy {
+	unhealthy := r.MRHealth.UnhealthyManagedResources(ctx)
+	if len(unhealthy) == 0 {
 		return reason, false
 	}
 	// needsCertificateRotation parsed this same leaf to produce reason, so
 	// this can't fail today. If it ever does, fail open (rotate), like
-	// MRHealthSnapshot does on a List error.
+	// UnhealthyManagedResources does on a List error.
 	leaf, err := leafFromSecret(secret)
 	if err != nil {
 		return reason, false

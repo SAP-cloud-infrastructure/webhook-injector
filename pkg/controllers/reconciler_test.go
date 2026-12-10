@@ -1595,17 +1595,14 @@ func TestForceRotationGate_AllowedFromSteadyActive(t *testing.T) {
 	}
 }
 
-// fakeMRHealth is a test double for the MRHealthChecker interface. The
-// two fields drive the snapshot's return values; nothing else moves —
-// the snapshot is a pure read, so a single struct value is enough to
-// pin behaviour for an entire Reconcile pass.
+// fakeMRHealth is a test double for the MRHealthChecker interface: it
+// returns a fixed slice of unhealthy MRs (empty/nil means all healthy).
 type fakeMRHealth struct {
-	healthy   bool
 	unhealthy []types.NamespacedName
 }
 
-func (f *fakeMRHealth) MRHealthSnapshot(_ context.Context) (bool, []types.NamespacedName) {
-	return f.healthy, f.unhealthy
+func (f *fakeMRHealth) UnhealthyManagedResources(_ context.Context) []types.NamespacedName {
+	return f.unhealthy
 }
 
 // mintExpiredCert builds a self-signed cert whose NotAfter is in the
@@ -1693,7 +1690,6 @@ webhooks:
 	r := makeRotationReconciler(t, []client.Object{secret, configMap}, nil)
 	r.WebhookConfigName = "webhook-config"
 	r.MRHealth = &fakeMRHealth{
-		healthy:   false,
 		unhealthy: []types.NamespacedName{{Namespace: "ns", Name: "mr-1"}},
 	}
 
@@ -1727,7 +1723,7 @@ webhooks:
 
 // TestUnhealthyMRGate_AllowsWhenMRsHealthy is the regression guard for
 // the happy path: same setup as the deferral test, but the MRHealth
-// checker reports allHealthy=true. The rotation must proceed (the cert
+// checker reports no unhealthy MRs. The rotation must proceed (the cert
 // rotates because the existing leaf's SANs don't match the ConfigMap's
 // service references) and the deferral counter must NOT advance.
 func TestUnhealthyMRGate_AllowsWhenMRsHealthy(t *testing.T) {
@@ -1763,7 +1759,7 @@ webhooks:
 	}
 	r := makeRotationReconciler(t, []client.Object{secret, configMap}, nil)
 	r.WebhookConfigName = "webhook-config"
-	r.MRHealth = &fakeMRHealth{healthy: true, unhealthy: nil}
+	r.MRHealth = &fakeMRHealth{}
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
 		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
@@ -1827,7 +1823,6 @@ webhooks:
 	r := makeRotationReconciler(t, []client.Object{secret, configMap}, nil)
 	r.WebhookConfigName = "webhook-config"
 	r.MRHealth = &fakeMRHealth{
-		healthy:   false,
 		unhealthy: []types.NamespacedName{{Namespace: "ns", Name: "mr-1"}},
 	}
 
@@ -1899,7 +1894,6 @@ webhooks:
 	r := makeRotationReconciler(t, []client.Object{secret, configMap}, nil)
 	r.WebhookConfigName = "webhook-config"
 	r.MRHealth = &fakeMRHealth{
-		healthy:   false,
 		unhealthy: []types.NamespacedName{{Namespace: "ns", Name: "mr-1"}},
 	}
 
@@ -2358,7 +2352,6 @@ func TestStagedCandidateResolves(t *testing.T) {
 // labeled MR reporting an unhealthy condition.
 func unhealthyMRs() *fakeMRHealth {
 	return &fakeMRHealth{
-		healthy:   false,
 		unhealthy: []types.NamespacedName{{Namespace: "ns", Name: "mr-1"}},
 	}
 }
