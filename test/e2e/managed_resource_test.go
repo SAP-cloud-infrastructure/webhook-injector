@@ -162,7 +162,7 @@ func TestManagedResourceFlow(t *testing.T) {
 		// Best-effort: leave the CRD if there are still MRs around. The
 		// teardown.sh deletes the whole cluster anyway when not reusing.
 		_ = crClient.Delete(context.Background(), &apiextensionsv1.CustomResourceDefinition{ //nolint:errcheck
-			ObjectMeta: metav1.ObjectMeta{Name: managedResourceCRDName},
+			Name: managedResourceCRDName,
 		})
 	})
 
@@ -205,8 +205,8 @@ data:
 	combined := bytes.Join([][]byte{[]byte(passthroughDoc), crdYAML}, []byte("---\n"))
 
 	mrSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: ns},
-		Data:       map[string][]byte{"objects.yaml": combined},
+		Name: secretName, Namespace: ns,
+		Data: map[string][]byte{"objects.yaml": combined},
 	}
 	if err := crClient.Create(ctx, mrSecret); err != nil {
 		t.Fatalf("Create MR resource Secret: %v", err)
@@ -215,11 +215,9 @@ data:
 	// --- 3. Create the labeled MR pointing at the Secret.
 	keep := true
 	mr := &resourcesv1alpha1.ManagedResource{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      mrName,
-			Namespace: ns,
-			Labels:    map[string]string{webhookLabelKey: webhookLabelVal},
-		},
+		Name:      mrName,
+		Namespace: ns,
+		Labels:    map[string]string{webhookLabelKey: webhookLabelVal},
 		Spec: resourcesv1alpha1.ManagedResourceSpec{
 			SecretRefs:  []corev1.LocalObjectReference{{Name: secretName}},
 			KeepObjects: &keep,
@@ -239,7 +237,7 @@ data:
 		ExternalHost:      externalHost,
 		ForceReconcile:    true,
 	}
-	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ns, Name: mrName}}
+	req := ctrl.Request{Namespace: ns, Name: mrName}
 
 	// Snapshot the metrics counters we care about so we can assert a delta
 	// rather than an absolute value — other tests in this binary may have
@@ -399,10 +397,9 @@ data:
 		// the gate before step (a) triggers a fresh force-rotation.
 		RotationOverlapWindow: 100 * time.Millisecond,
 	}
-	webhookReq := ctrl.Request{NamespacedName: types.NamespacedName{
+	webhookReq := ctrl.Request{
 		Namespace: "default",
-		Name:      "webhook-config",
-	}}
+		Name:      "webhook-config"}
 
 	// Drain the prior rotation cycle: wait for the (tiny) overlap window to
 	// elapse, then drive Reconcile so the in-process reconciler observes the
@@ -664,7 +661,7 @@ func installManagedResourceCRD(t *testing.T, ctx context.Context, c ctrlclient.C
 	t.Helper()
 	preserve := true
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: managedResourceCRDName},
+		Name: managedResourceCRDName,
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group: "resources.gardener.cloud",
 			Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -755,11 +752,9 @@ func serviceFormCRD(t *testing.T, name, svcNs, svcName, svcPath string) []byte {
 	t.Helper()
 	svcPathCopy := svcPath
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "apiextensions.k8s.io/v1",
-			Kind:       "CustomResourceDefinition",
-		},
-		ObjectMeta: metav1.ObjectMeta{Name: name},
+		APIVersion: "apiextensions.k8s.io/v1",
+		Kind:       "CustomResourceDefinition",
+		Name:       name,
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group: "example.com",
 			Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -897,8 +892,8 @@ func waitForCABundleChange(t *testing.T, ctx context.Context, c ctrlclient.Clien
 func cleanupTestObjects(t *testing.T, ctx context.Context, c ctrlclient.Client, ns, mrName, secretName string) {
 	t.Helper()
 	// Best-effort deletion — IsNotFound is fine.
-	_ = c.Delete(ctx, &resourcesv1alpha1.ManagedResource{ObjectMeta: metav1.ObjectMeta{Name: mrName, Namespace: ns}}) //nolint:errcheck
-	_ = c.Delete(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: ns}})                 //nolint:errcheck
+	_ = c.Delete(ctx, &resourcesv1alpha1.ManagedResource{Name: mrName, Namespace: ns}) //nolint:errcheck
+	_ = c.Delete(ctx, &corev1.Secret{Name: secretName, Namespace: ns})                 //nolint:errcheck
 }
 
 // readCounterValue reads a non-vec counter from the controller-runtime metrics

@@ -13,7 +13,6 @@ import (
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -110,7 +109,7 @@ func TestTargetPatchModeFlow(t *testing.T) {
 
 	// --- 1. Apply labeled CRD/MWC/VWC DIRECTLY to the target cluster.
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: crdName, Labels: map[string]string{labelKey: labelVal}},
+		Name: crdName, Labels: map[string]string{labelKey: labelVal},
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Group: "patch.example.com",
 			Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -154,13 +153,13 @@ func TestTargetPatchModeFlow(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = targetCRClient.Delete(context.Background(), &apiextensionsv1.CustomResourceDefinition{ //nolint:errcheck
-			ObjectMeta: metav1.ObjectMeta{Name: crdName},
+			Name: crdName,
 		})
 	})
 
 	sideEffects := admissionv1.SideEffectClassNone
 	mwc := &admissionv1.MutatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: mwcName, Labels: map[string]string{labelKey: labelVal}},
+		Name: mwcName, Labels: map[string]string{labelKey: labelVal},
 		Webhooks: []admissionv1.MutatingWebhook{{
 			Name:                    "m.patch.example.com",
 			AdmissionReviewVersions: []string{"v1"},
@@ -173,12 +172,12 @@ func TestTargetPatchModeFlow(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = targetCRClient.Delete(context.Background(), &admissionv1.MutatingWebhookConfiguration{ //nolint:errcheck
-			ObjectMeta: metav1.ObjectMeta{Name: mwcName},
+			Name: mwcName,
 		})
 	})
 
 	vwc := &admissionv1.ValidatingWebhookConfiguration{
-		ObjectMeta: metav1.ObjectMeta{Name: vwcName, Labels: map[string]string{labelKey: labelVal}},
+		Name: vwcName, Labels: map[string]string{labelKey: labelVal},
 		Webhooks: []admissionv1.ValidatingWebhook{{
 			Name:                    "v.patch.example.com",
 			AdmissionReviewVersions: []string{"v1"},
@@ -191,7 +190,7 @@ func TestTargetPatchModeFlow(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = targetCRClient.Delete(context.Background(), &admissionv1.ValidatingWebhookConfiguration{ //nolint:errcheck
-			ObjectMeta: metav1.ObjectMeta{Name: vwcName},
+			Name: vwcName,
 		})
 	})
 
@@ -211,16 +210,16 @@ func TestTargetPatchModeFlow(t *testing.T) {
 		t.Fatalf("Generate self-signed cert for test Secret: %v", err)
 	}
 	testSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: certSecretName, Namespace: ns},
-		Type:       corev1.SecretTypeTLS,
-		Data:       map[string][]byte{"tls.crt": origCA, "tls.key": []byte("test-owned-key")},
+		Name: certSecretName, Namespace: ns,
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{"tls.crt": origCA, "tls.key": []byte("test-owned-key")},
 	}
 	if err := hostingCRClient.Create(ctx, testSecret); err != nil {
 		t.Fatalf("Create test-owned cert Secret: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = hostingCRClient.Delete(context.Background(), &corev1.Secret{ //nolint:errcheck
-			ObjectMeta: metav1.ObjectMeta{Name: certSecretName, Namespace: ns},
+			Name: certSecretName, Namespace: ns,
 		})
 	})
 
@@ -238,13 +237,13 @@ func TestTargetPatchModeFlow(t *testing.T) {
 	caBundle := origCA
 
 	reconcileAll := func() {
-		if _, err := rec.ReconcileCRD(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: crdName}}); err != nil {
+		if _, err := rec.ReconcileCRD(ctx, ctrl.Request{Name: crdName}); err != nil {
 			t.Fatalf("ReconcileCRD: %v", err)
 		}
-		if _, err := rec.ReconcileMWC(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: mwcName}}); err != nil {
+		if _, err := rec.ReconcileMWC(ctx, ctrl.Request{Name: mwcName}); err != nil {
 			t.Fatalf("ReconcileMWC: %v", err)
 		}
-		if _, err := rec.ReconcileVWC(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: vwcName}}); err != nil {
+		if _, err := rec.ReconcileVWC(ctx, ctrl.Request{Name: vwcName}); err != nil {
 			t.Fatalf("ReconcileVWC: %v", err)
 		}
 	}

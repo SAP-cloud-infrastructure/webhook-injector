@@ -170,10 +170,9 @@ func (r *ManagedResourceReconciler) SetupWithManager(mgr ctrl.Manager, rotationT
 		WatchesRawSource(source.Channel(
 			mrCh,
 			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []ctrl.Request {
-				return []ctrl.Request{{NamespacedName: types.NamespacedName{
+				return []ctrl.Request{{
 					Name:      obj.GetName(),
-					Namespace: obj.GetNamespace(),
-				}}}
+					Namespace: obj.GetNamespace()}}
 			}),
 		)).
 		Complete(reconcile.Func(r.Reconcile))

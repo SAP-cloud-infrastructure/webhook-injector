@@ -10,9 +10,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
@@ -28,11 +26,9 @@ func TestCertificateReloader(t *testing.T) {
 
 	// Create test secret
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": []byte("test-server-cert"),
 			"tls.key": []byte("test-server-key"),
@@ -53,10 +49,8 @@ func TestCertificateReloader(t *testing.T) {
 
 	// Reconcile
 	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
+		Name:      "test-certs",
+		Namespace: "default",
 	}
 
 	_, err := reloader.Reconcile(context.Background(), req)
@@ -125,12 +119,10 @@ func TestCertificateReloader_SkipsUnchangedCertificates(t *testing.T) {
 
 	// Create secret with SAME content (no changes)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: existingCerts, // Same content as existing files
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
+		Data:      existingCerts, // Same content as existing files
 	}
 
 	client := fake.NewClientBuilder().
@@ -151,10 +143,8 @@ func TestCertificateReloader_SkipsUnchangedCertificates(t *testing.T) {
 
 	// Reconcile
 	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
+		Name:      "test-certs",
+		Namespace: "default",
 	}
 
 	_, err := reloader.Reconcile(context.Background(), req)
@@ -216,12 +206,10 @@ func TestCertificateReloader_UpdatesChangedCertificates(t *testing.T) {
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: newCerts, // Different content
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
+		Data:      newCerts, // Different content
 	}
 
 	client := fake.NewClientBuilder().
@@ -238,10 +226,8 @@ func TestCertificateReloader_UpdatesChangedCertificates(t *testing.T) {
 
 	// Reconcile
 	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
+		Name:      "test-certs",
+		Namespace: "default",
 	}
 
 	_, err := reloader.Reconcile(context.Background(), req)
@@ -304,12 +290,10 @@ func TestCertificateReloader_UpdatesOnlyChangedFiles(t *testing.T) {
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: newCerts,
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
+		Data:      newCerts,
 	}
 
 	client := fake.NewClientBuilder().
@@ -326,10 +310,8 @@ func TestCertificateReloader_UpdatesOnlyChangedFiles(t *testing.T) {
 
 	// Reconcile
 	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
+		Name:      "test-certs",
+		Namespace: "default",
 	}
 
 	_, err := reloader.Reconcile(context.Background(), req)

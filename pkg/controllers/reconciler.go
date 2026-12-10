@@ -17,7 +17,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -934,12 +933,10 @@ func (r *WebhookReconciler) stageCertificate(ctx context.Context, services []cer
 		// No incoming Secret, so no force annotation to clear; the
 		// preservedAnnotations(nil) return is empty.
 		bootstrap := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        secretKey.Name,
-				Namespace:   secretKey.Namespace,
-				Annotations: preservedAnnotations(nil),
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:        secretKey.Name,
+			Namespace:   secretKey.Namespace,
+			Annotations: preservedAnnotations(nil),
+			Type:        corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				tlsCrtKey: newCertPEM,
 				tlsKeyKey: newKeyPEM,
@@ -1318,10 +1315,8 @@ func (r *WebhookReconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 		return []ctrl.Request{
 			{
-				NamespacedName: types.NamespacedName{
-					Name:      r.WebhookConfigName,
-					Namespace: r.getNamespace(r.Namespace),
-				},
+				Name:      r.WebhookConfigName,
+				Namespace: r.getNamespace(r.Namespace),
 			},
 		}
 	})
@@ -1353,10 +1348,9 @@ func (r *WebhookReconciler) setupCertOnlyMode(mgr ctrl.Manager) error {
 		if obj.GetName() != r.CertSecretName || obj.GetNamespace() != r.getNamespace(r.Namespace) {
 			return nil
 		}
-		return []ctrl.Request{{NamespacedName: types.NamespacedName{
+		return []ctrl.Request{{
 			Namespace: r.getNamespace(r.Namespace),
-			Name:      r.CertSecretName,
-		}}}
+			Name:      r.CertSecretName}}
 	})
 
 	return ctrl.NewControllerManagedBy(mgr).

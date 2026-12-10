@@ -23,7 +23,6 @@ import (
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -47,10 +46,8 @@ func TestWebhookReconciler_ReconcileConfigMap(t *testing.T) {
 	}
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -88,10 +85,8 @@ webhooks:
 	}
 
 	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 	}
 
 	_, err := reconciler.Reconcile(context.Background(), req)
@@ -155,10 +150,8 @@ func TestWebhookReconciler_ApplyWebhooks(t *testing.T) {
 	}
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -200,10 +193,8 @@ webhooks:
 	}
 
 	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 	}
 
 	_, err := reconciler.Reconcile(context.Background(), req)
@@ -246,7 +237,7 @@ func TestWebhookReconciler_ApplyWebhooks_PropagatesTargetError(t *testing.T) {
 	}
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -295,7 +286,7 @@ webhooks:
 	}
 
 	_, err := reconciler.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	})
 	if err == nil {
 		t.Fatal("Reconcile: expected target-cluster apply error to be propagated, got nil")
@@ -328,11 +319,9 @@ func TestWebhookReconciler_CheckCertificates_NeedsRotation_Expiry(t *testing.T) 
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": certPEM,
 			"tls.key": keyPEM,
@@ -406,11 +395,9 @@ func TestWebhookReconciler_CheckCertificates_NoRotation_ValidCert(t *testing.T) 
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": certPEM,
 			"tls.key": keyPEM,
@@ -460,11 +447,9 @@ func TestWebhookReconciler_CheckCertificates_NeedsRotation_SANsChanged(t *testin
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": certPEM,
 			"tls.key": keyPEM,
@@ -521,12 +506,10 @@ func TestWebhookReconciler_CheckCertificates_ForceRotation_Annotation(t *testing
 
 	// Create secret WITH force-rotation annotation
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation: annotationTrue,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation: annotationTrue,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
@@ -572,12 +555,10 @@ func TestWebhookReconciler_RemovesAnnotationAfterRotation(t *testing.T) {
 
 	// Create secret with annotation
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation: annotationTrue,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation: annotationTrue,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
@@ -587,10 +568,8 @@ func TestWebhookReconciler_RemovesAnnotationAfterRotation(t *testing.T) {
 	}
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -627,10 +606,8 @@ webhooks:
 
 	// Reconcile - should trigger rotation due to annotation
 	_, err := reconciler.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 	})
 	if err != nil {
 		t.Fatalf("Reconcile failed: %v", err)
@@ -833,11 +810,9 @@ func TestWebhookReconciler_RequeueAfterUsesCalculatedRotation(t *testing.T) {
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": certPEM,
 			"tls.key": keyPEM,
@@ -845,10 +820,8 @@ func TestWebhookReconciler_RequeueAfterUsesCalculatedRotation(t *testing.T) {
 	}
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -890,10 +863,8 @@ webhooks:
 	}
 
 	result, err := reconciler.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      "webhook-config",
-			Namespace: "default",
-		},
+		Name:      "webhook-config",
+		Namespace: "default",
 	})
 	if err != nil {
 		t.Fatalf("Reconcile failed: %v", err)
@@ -998,9 +969,9 @@ func countPEMCerts(t *testing.T, pemBytes []byte) int {
 func TestStageCertificate_FromActive(t *testing.T) {
 	oldCert, oldKey := mintCert(t)
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-certs", Namespace: "default"},
-		Type:       corev1.SecretTypeTLS,
-		Data:       map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+		Name: "test-certs", Namespace: "default",
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
 	}
 	r := makeRotationReconciler(t, []client.Object{existing}, nil)
 
@@ -1064,13 +1035,11 @@ func TestStageCertificate_ReStage(t *testing.T) {
 	candidateCert, candidateKey := mintCert(t)
 	bundle := append(append([]byte{}, oldCert...), candidateCert...)
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				RotationPhaseAnnotation:     string(PhaseStaged),
-				RotationStartedAtAnnotation: time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339),
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			RotationPhaseAnnotation:     string(PhaseStaged),
+			RotationStartedAtAnnotation: time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339),
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: bundle, tlsKeyKey: oldKey, tlsStagedKeyKey: candidateKey},
@@ -1099,14 +1068,12 @@ func TestStageCertificate_ReStage(t *testing.T) {
 func TestStageCertificate_PreservesNonControllerAnnotations(t *testing.T) {
 	oldCert, oldKey := mintCert(t)
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation:                     annotationTrue, // must be cleared
-				"meta.helm.sh/release-name":                 "ipam-capi-remote",
-				"kubectl.kubernetes.io/last-applied-config": "{...}",
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation:                     annotationTrue, // must be cleared
+			"meta.helm.sh/release-name":                 "ipam-capi-remote",
+			"kubectl.kubernetes.io/last-applied-config": "{...}",
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
@@ -1139,13 +1106,11 @@ func TestPromoteCertificate(t *testing.T) {
 	bundle := append(append([]byte{}, oldCert...), newCert...)
 	startedAt := time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339)
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				RotationPhaseAnnotation:     string(PhaseStaged),
-				RotationStartedAtAnnotation: startedAt,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			RotationPhaseAnnotation:     string(PhaseStaged),
+			RotationStartedAtAnnotation: startedAt,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: bundle, tlsKeyKey: oldKey, tlsStagedKeyKey: newKey},
@@ -1201,14 +1166,12 @@ func TestPruneCertificate(t *testing.T) {
 	newCert, newKey := mintCert(t)
 	bundle := append(append([]byte{}, oldCert...), newCert...)
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				RotationPhaseAnnotation:      string(PhaseActive),
-				RotationStartedAtAnnotation:  time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
-				rotationPromotedAtAnnotation: time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339),
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			RotationPhaseAnnotation:      string(PhaseActive),
+			RotationStartedAtAnnotation:  time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
+			rotationPromotedAtAnnotation: time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339),
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: bundle, tlsKeyKey: newKey},
@@ -1268,7 +1231,7 @@ func TestCheckPropagation_BothCertsPresent(t *testing.T) {
 	}
 
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: "widgets.example.com"},
+		Name: "widgets.example.com",
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Conversion: &apiextensionsv1.CustomResourceConversion{
 				Strategy: apiextensionsv1.WebhookConverter,
@@ -1302,7 +1265,7 @@ func TestCheckPropagation_OnlyOldCert(t *testing.T) {
 	}
 
 	crd := &apiextensionsv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{Name: "widgets.example.com"},
+		Name: "widgets.example.com",
 		Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 			Conversion: &apiextensionsv1.CustomResourceConversion{
 				Strategy: apiextensionsv1.WebhookConverter,
@@ -1413,7 +1376,7 @@ func TestIsRotationInFlight(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Annotations: tc.annotations}}
+			secret := &corev1.Secret{Annotations: tc.annotations}
 			got, _ := isRotationInFlight(secret, overlap)
 			if got != tc.wantInFlight {
 				t.Errorf("isRotationInFlight: got %v, want %v", got, tc.wantInFlight)
@@ -1429,7 +1392,7 @@ func TestIsRotationInFlight(t *testing.T) {
 func reconcileWith(t *testing.T, secret *corev1.Secret) (*WebhookReconciler, *corev1.Secret) {
 	t.Helper()
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -1450,7 +1413,7 @@ webhooks:
 	r := makeRotationReconciler(t, []client.Object{secret, configMap}, nil)
 	r.WebhookConfigName = "webhook-config"
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -1475,14 +1438,12 @@ func TestForceRotationGate_DeferredDuringStaged(t *testing.T) {
 	bundle := append(append([]byte{}, oldCert...), candidateCert...)
 	startedAt := time.Now().UTC().Add(-30 * time.Second).Format(time.RFC3339)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation:     annotationTrue,
-				RotationPhaseAnnotation:     string(PhaseStaged),
-				RotationStartedAtAnnotation: startedAt,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation:     annotationTrue,
+			RotationPhaseAnnotation:     string(PhaseStaged),
+			RotationStartedAtAnnotation: startedAt,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: bundle, tlsKeyKey: oldKey, tlsStagedKeyKey: candidateKey},
@@ -1519,14 +1480,12 @@ func TestForceRotationGate_DeferredDuringActiveOverlap(t *testing.T) {
 	bundle := append(append([]byte{}, oldCert...), newCert...)
 	promotedAt := time.Now().UTC().Add(-1 * time.Minute).Format(time.RFC3339)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation:      annotationTrue,
-				RotationPhaseAnnotation:      string(PhaseActive),
-				rotationPromotedAtAnnotation: promotedAt,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation:      annotationTrue,
+			RotationPhaseAnnotation:      string(PhaseActive),
+			rotationPromotedAtAnnotation: promotedAt,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: bundle, tlsKeyKey: newKey},
@@ -1569,12 +1528,10 @@ func TestForceRotationGate_DeferredDuringActiveOverlap(t *testing.T) {
 func TestForceRotationGate_AllowedFromSteadyActive(t *testing.T) {
 	oldCert, oldKey := mintCert(t)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation: annotationTrue,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation: annotationTrue,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
@@ -1659,17 +1616,15 @@ func mintCertWindow(t *testing.T, notBefore, notAfter time.Time) (certPEM, keyPE
 func TestUnhealthyMRGate_DefersNonForceRotation(t *testing.T) {
 	oldCert, oldKey := mintCert(t) // SANs are svc.ns.svc — will mismatch the test ConfigMap
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
+		Data:      map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
 	}
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -1694,7 +1649,7 @@ webhooks:
 	}
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -1729,17 +1684,15 @@ webhooks:
 func TestUnhealthyMRGate_AllowsWhenMRsHealthy(t *testing.T) {
 	oldCert, oldKey := mintCert(t)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
+		Data:      map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
 	}
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -1762,7 +1715,7 @@ webhooks:
 	r.MRHealth = &fakeMRHealth{}
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -1792,17 +1745,15 @@ webhooks:
 func TestUnhealthyMRGate_AllowsWhenPastExpiry(t *testing.T) {
 	oldCert, oldKey := mintExpiredCert(t)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-		},
-		Type: corev1.SecretTypeTLS,
-		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+		Name:      "test-certs",
+		Namespace: "default",
+		Type:      corev1.SecretTypeTLS,
+		Data:      map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
 	}
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -1827,7 +1778,7 @@ webhooks:
 	}
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -1860,12 +1811,10 @@ func TestUnhealthyMRGate_DoesNotGateForceRotation(t *testing.T) {
 		t.Fatalf("GenerateSelfSignedCert: %v", err)
 	}
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				ForceRotationAnnotation: annotationTrue,
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			ForceRotationAnnotation: annotationTrue,
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: matchingCert, tlsKeyKey: matchingKey},
@@ -1873,7 +1822,7 @@ func TestUnhealthyMRGate_DoesNotGateForceRotation(t *testing.T) {
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	configMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -1898,7 +1847,7 @@ webhooks:
 	}
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -1956,7 +1905,7 @@ func TestReconcileCertOnlyModeGeneratesCert(t *testing.T) {
 		Scheme:                s,
 	}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{
-		NamespacedName: types.NamespacedName{Namespace: mrNamespace, Name: "unused-in-cert-only"},
+		Namespace: mrNamespace, Name: "unused-in-cert-only",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -1974,7 +1923,7 @@ func TestReconcileCertOnlyModeGeneratesCert(t *testing.T) {
 // the cert for, so needsCertificateRotation does not trigger a new rotation.
 func webhookConfigMapForTracker() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -2005,7 +1954,7 @@ func TestCompletionTracker_RecordedOnHealthyBootstrapReconcile(t *testing.T) {
 	r.CompletionTracker = tracker
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -2040,13 +1989,11 @@ func TestCompletionTracker_NotRecordedWhenStagedStuck(t *testing.T) {
 	bundle := append(append([]byte{}, oldCertPEM...), candidateCertPEM...)
 
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				RotationPhaseAnnotation:     string(PhaseStaged),
-				RotationStartedAtAnnotation: time.Now().UTC().Format(time.RFC3339),
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			RotationPhaseAnnotation:     string(PhaseStaged),
+			RotationStartedAtAnnotation: time.Now().UTC().Format(time.RFC3339),
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{tlsCrtKey: bundle, tlsKeyKey: oldKeyPEM},
@@ -2066,7 +2013,7 @@ func TestCompletionTracker_NotRecordedWhenStagedStuck(t *testing.T) {
 	r.CompletionTracker = tracker
 
 	result, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	})
 	if err != nil {
 		t.Fatalf("Reconcile: %v", err)
@@ -2115,7 +2062,7 @@ func stagedBundleFingerprint(t *testing.T, secret *corev1.Secret) [32]byte {
 // the SANs the generated certs must carry.
 func webhookConfigMap() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 		Data: map[string]string{
 			"webhooks.yaml": `---
 apiVersion: admissionregistration.k8s.io/v1
@@ -2147,13 +2094,11 @@ func stagedSecretExpiredActive(t *testing.T, svc certificates.ServiceReference, 
 	candidateCert, candidateKey := mintCertFor(t, svc, candidateValidity)
 	bundle := append(append([]byte{}, expiredLeaf...), candidateCert...)
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				RotationPhaseAnnotation:     string(PhaseStaged),
-				RotationStartedAtAnnotation: startedAt.UTC().Format(time.RFC3339),
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			RotationPhaseAnnotation:     string(PhaseStaged),
+			RotationStartedAtAnnotation: startedAt.UTC().Format(time.RFC3339),
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
@@ -2195,7 +2140,7 @@ func TestReconcile_ExpiredActiveLeaf_DoesNotReStage(t *testing.T) {
 	suppressedBefore := testutilCounterValue(t, metrics.StageSuppressedTotal.WithLabelValues(string(rotationReasonExpired)))
 
 	res, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	})
 	if err != nil {
 		t.Fatalf("Reconcile: %v", err)
@@ -2239,7 +2184,7 @@ func TestReconcile_ExpiredActiveLeaf_PromotesWhenGateOpen(t *testing.T) {
 	// Empty gate => checkPropagation returns true => promotion proceeds.
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -2278,7 +2223,7 @@ func TestReconcile_ExpiredActiveLeaf_StaleStagedCandidate_IsReStaged(t *testing.
 	suppressedBefore := testutilCounterValue(t, metrics.StageSuppressedTotal.WithLabelValues(string(rotationReasonExpired)))
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -2365,9 +2310,9 @@ func TestUnhealthyMRGate_RequeuesAtRecheckInterval(t *testing.T) {
 	// 90h lifetime, 15h left: inside the 20% rotation threshold, not expired.
 	oldCert, oldKey := mintCertWindow(t, time.Now().Add(-75*time.Hour), time.Now().Add(15*time.Hour))
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-certs", Namespace: "default"},
-		Type:       corev1.SecretTypeTLS,
-		Data:       map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+		Name: "test-certs", Namespace: "default",
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
 	}
 	r := makeRotationReconciler(t, []client.Object{secret, webhookConfigMap()}, nil)
 	r.WebhookConfigName = "webhook-config"
@@ -2376,7 +2321,7 @@ func TestUnhealthyMRGate_RequeuesAtRecheckInterval(t *testing.T) {
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	res, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	})
 	if err != nil {
 		t.Fatalf("Reconcile: %v", err)
@@ -2403,7 +2348,7 @@ func TestUnhealthyMRGate_DoesNotGateInitialBootstrap(t *testing.T) {
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -2429,13 +2374,11 @@ func TestUnhealthyMRGate_SkipsStagedPhase(t *testing.T) {
 	servedCert, servedKey := mintCertWindow(t, time.Now().Add(-75*time.Hour), time.Now().Add(15*time.Hour))
 	candidateCert, candidateKey := mintCertFor(t, svc, 90*time.Hour)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-certs",
-			Namespace: "default",
-			Annotations: map[string]string{
-				RotationPhaseAnnotation:     string(PhaseStaged),
-				RotationStartedAtAnnotation: time.Now().UTC().Add(-45 * time.Second).Format(time.RFC3339),
-			},
+		Name:      "test-certs",
+		Namespace: "default",
+		Annotations: map[string]string{
+			RotationPhaseAnnotation:     string(PhaseStaged),
+			RotationStartedAtAnnotation: time.Now().UTC().Add(-45 * time.Second).Format(time.RFC3339),
 		},
 		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
@@ -2454,7 +2397,7 @@ func TestUnhealthyMRGate_SkipsStagedPhase(t *testing.T) {
 	suppressedBefore := testutilCounterValue(t, metrics.StageSuppressedTotal.WithLabelValues(string(rotationReasonExpired)))
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
@@ -2477,9 +2420,9 @@ func TestUnhealthyMRGate_SkipsStagedPhase(t *testing.T) {
 func TestUnhealthyMRGate_ReleasesBeforeNotAfter(t *testing.T) {
 	oldCert, oldKey := mintCertWindow(t, time.Now().Add(-85*time.Hour), time.Now().Add(5*time.Hour))
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-certs", Namespace: "default"},
-		Type:       corev1.SecretTypeTLS,
-		Data:       map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
+		Name: "test-certs", Namespace: "default",
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{tlsCrtKey: oldCert, tlsKeyKey: oldKey},
 	}
 	r := makeRotationReconciler(t, []client.Object{secret, webhookConfigMap()}, nil)
 	r.WebhookConfigName = "webhook-config"
@@ -2488,7 +2431,7 @@ func TestUnhealthyMRGate_ReleasesBeforeNotAfter(t *testing.T) {
 	before := testutilCounterValue(t, metrics.CertificateRotationDeferredUnhealthyMRsTotal)
 
 	if _, err := r.Reconcile(context.Background(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Name: "webhook-config", Namespace: "default"},
+		Name: "webhook-config", Namespace: "default",
 	}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}

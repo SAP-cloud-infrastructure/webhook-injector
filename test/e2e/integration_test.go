@@ -279,11 +279,9 @@ func TestWebhookLoadAndRotation(t *testing.T) {
 		_ = targetClient.CoreV1().ConfigMaps("default").Delete(ctx, cmName, metav1.DeleteOptions{}) //nolint:errcheck
 
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      cmName,
-				Namespace: "default",
-			},
-			Data: map[string]string{"counter": "0"},
+			Name:      cmName,
+			Namespace: "default",
+			Data:      map[string]string{"counter": "0"},
 		}
 		if _, err := targetClient.CoreV1().ConfigMaps("default").Create(ctx, cm, metav1.CreateOptions{}); err != nil {
 			t.Fatalf("Failed to create load test ConfigMap %d: %v", i, err)

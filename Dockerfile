@@ -1,9 +1,11 @@
 # SPDX-FileCopyrightText: 2025 SAP SE or an SAP affiliate company
 # SPDX-License-Identifier: Apache-2.0
 
-FROM golang:1.26.12-alpine3.24 AS builder
+ARG IMAGE=golang:1.27.5-alpine3.25
 
-RUN apk add --no-cache --no-progress ca-certificates gcc git make musl-dev
+FROM $IMAGE AS builder
+
+RUN apk add --no-cache --no-progress ca-certificates gcc musl-dev git make
 
 COPY . /src
 ARG BININFO_BUILD_DATE BININFO_COMMIT_HASH BININFO_VERSION # provided to 'make install'
@@ -16,7 +18,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # To only build the tests run: docker build . --target test
 # We can't do `FROM builder AS test` here, as then make prepare-static-check would not be cached during interactive use when developing
 # and caching all the tools, especially golangci-lint, takes a few minutes.
-FROM golang:1.26.12-alpine3.24 AS test
+# Optionally the base image can be overwritten with one where the tools are already installed and cached in.
+FROM $IMAGE AS test
 
 COPY Makefile /src/Makefile
 
@@ -24,7 +27,8 @@ COPY Makefile /src/Makefile
 RUN addgroup -g 4200 appgroup \
   && adduser -h /home/appuser -s /sbin/nologin -G appgroup -D -u 4200 appuser
 
-RUN apk add --no-cache --no-progress git make typos py3-pip \
+RUN apk add --no-cache --no-progress git make typos libmagic py3-pip \
+  # libmagic is required for encoding detection in reuse
   && pip3 install --break-system-packages reuse \
   && make -C /src prepare-static-check
 
@@ -41,12 +45,12 @@ RUN make -C /src static-check
 RUN chown -R 4200:4200 /src/ /go/
 USER 4200:4200
 RUN cd /src \
-  && git config --global --add safe.directory /src \
+  && { if test -d .git; then git config --global --add safe.directory /src; fi; } \
   && make build/cover.out
 
 ################################################################################
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN addgroup -g 4200 appgroup \
   && adduser -h /home/appuser -s /sbin/nologin -G appgroup -D -u 4200 appuser
@@ -56,6 +60,7 @@ RUN addgroup -g 4200 appgroup \
 RUN apk upgrade --no-cache --no-progress \
   && apk del --no-cache --no-progress apk-tools musl-utils
 
+COPY --from=builder /usr/local/share/ca-certificates/ /usr/local/share/ca-certificates/
 COPY --from=builder /etc/ssl/certs/ /etc/ssl/certs/
 COPY --from=builder /etc/ssl/cert.pem /etc/ssl/cert.pem
 COPY --from=builder /pkg/ /usr/
